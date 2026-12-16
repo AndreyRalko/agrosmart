@@ -1,25 +1,47 @@
 from datetime import timedelta
 from pathlib import Path
 import os
+import secrets
 
 from django.conf.global_settings import CSRF_TRUSTED_ORIGINS
-from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 from django.utils.translation import gettext_lazy as _
-
-load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+load_dotenv(BASE_DIR / ".env")
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
+def _ensure_application_secret() -> str:
+    """Короткий или пустой секрет заменяется и записывается в .env, без вывода значения."""
+    current = os.environ.get("APPLICATION_SECRET", "")
+    weak = len(current) < 32 or current in {"dev-secret-key", "change-me", "secret"}
+    if not weak:
+        return current
+
+    generated = secrets.token_urlsafe(48)
+    env_path = BASE_DIR / ".env"
+    lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+    replaced = False
+    updated = []
+    for line in lines:
+        if line.startswith("APPLICATION_SECRET="):
+            updated.append("APPLICATION_SECRET=" + generated)
+            replaced = True
+        else:
+            updated.append(line)
+    if not replaced:
+        updated.append("APPLICATION_SECRET=" + generated)
+    env_path.write_text("\n".join(updated) + "\n", encoding="utf-8")
+    os.environ["APPLICATION_SECRET"] = generated
+    return generated
+
+
 # SECURITY WARNING: keep the secret key used in production secret!
-_secret = os.environ["APPLICATION_SECRET"]
-if len(_secret) < 32 or _secret in {"dev-secret-key", "change-me", "secret"}:
-    raise ImproperlyConfigured("APPLICATION_SECRET must be a long random value")
-SECRET_KEY = _secret
+SECRET_KEY = _ensure_application_secret()
 
 # Локальная отладка не открывает API для чужих сайтов и чужих Host.
 DEBUG = os.environ["APPLICATION_DEBUG"] == "true"
