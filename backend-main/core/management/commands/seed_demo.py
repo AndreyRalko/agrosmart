@@ -1,6 +1,8 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+import os
 import random
+import secrets
 
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
@@ -86,21 +88,26 @@ class Command(BaseCommand):
             defaults={"name_kk": "Механизатор"},
         )
 
-        demo_user, created = User.objects.get_or_create(
+        demo_user, demo_created = User.objects.get_or_create(
             username="demo",
             defaults={"email": "demo@agrosmart.local", "first_name": "Демо"},
         )
-        if created:
-            demo_user.set_password("demo12345")
-            demo_user.save()
-
-        agr_user, created = User.objects.get_or_create(
+        agr_user, agr_created = User.objects.get_or_create(
             username="agronom",
             defaults={"email": "agronom@agrosmart.local", "first_name": "Айгуль"},
         )
-        if created:
-            agr_user.set_password("demo12345")
-            agr_user.save()
+        issued = []
+        for user, created in ((demo_user, demo_created), (agr_user, agr_created)):
+            if not created:
+                continue
+            password = os.environ.get("DEMO_PASSWORD") or secrets.token_urlsafe(12)
+            user.set_password(password)
+            user.save(update_fields=["password"])
+            issued.append(f"{user.username}: {password}")
+        if issued:
+            self.stdout.write("Пароли новых демо-пользователей (показываются один раз):")
+            for line in issued:
+                self.stdout.write(f"  {line}")
 
         today = date.today()
         Person.objects.get_or_create(
@@ -129,7 +136,7 @@ class Command(BaseCommand):
                 "status": Person.Status.WORKING,
             },
         )
-        return f"персонал: {Person.objects.count()} чел. (demo / agronom, пароль demo12345)"
+        return f"персонал: {Person.objects.count()} чел. (demo / agronom)"
 
     def _seed_machinery(self):
         brand, _ = Brand.objects.get_or_create(name="John Deere")

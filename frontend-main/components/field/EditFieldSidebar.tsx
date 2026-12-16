@@ -6,6 +6,7 @@ import { updateField, deleteField } from '@/lib/api/field/field';
 import { useTranslation } from '@/lib/hooks/useTranslation';
 import type { Field, FieldUpdate } from '@/lib/types/field/field';
 import { DEFAULT_MAP_CENTER } from '@/lib/constants/map';
+import FieldSensorsSection from '@/components/field/FieldSensorsSection';
 
 // Динамический импорт карты для выбора координат
 const YandexMapPicker = dynamic(() => import('@/components/maps/YandexMapPicker'), {
@@ -18,6 +19,7 @@ interface EditFieldSidebarProps {
   field: Field | null;
   onClose: () => void;
   onSuccess: () => void;
+  onSensorsChanged?: () => void;
 }
 
 interface Coordinates {
@@ -27,7 +29,7 @@ interface Coordinates {
   bottomRight: [number, number] | null;
 }
 
-export default function EditFieldSidebar({ isOpen, field, onClose, onSuccess }: EditFieldSidebarProps) {
+export default function EditFieldSidebar({ isOpen, field, onClose, onSuccess, onSensorsChanged }: EditFieldSidebarProps) {
   const { t } = useTranslation();
   const [formData, setFormData] = useState<FieldUpdate>({
     no: '',
@@ -345,6 +347,8 @@ export default function EditFieldSidebar({ isOpen, field, onClose, onSuccess }: 
                 </div>
               </div>
             </div>
+
+            {field && <FieldSensorsSection field={field} onChanged={onSensorsChanged} />}
 
             <div className="pt-4 border-t border-neutral-200">
               <button

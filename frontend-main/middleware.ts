@@ -18,7 +18,7 @@ export function middleware(request: NextRequest) {
   const publicRoutes = ['/login', '/register', '/'];
   const isPublicRoute = publicRoutes.some(route => pathname === route);
 
-  const token = request.cookies.get('access_token');
+  const token = request.cookies.get('access_token') ?? request.cookies.get('refresh_token');
 
   if (pathname === '/' && token) {
     return NextResponse.redirect(new URL('/dashboard', request.url));

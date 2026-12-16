@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 
 from django.conf.global_settings import CSRF_TRUSTED_ORIGINS
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 from django.utils.translation import gettext_lazy as _
 
@@ -15,12 +16,19 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ["APPLICATION_SECRET"]
+_secret = os.environ["APPLICATION_SECRET"]
+if len(_secret) < 32 or _secret in {"dev-secret-key", "change-me", "secret"}:
+    raise ImproperlyConfigured("APPLICATION_SECRET must be a long random value")
+SECRET_KEY = _secret
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True if os.environ["APPLICATION_DEBUG"] == "true" else False
+# Локальная отладка не открывает API для чужих сайтов и чужих Host.
+DEBUG = os.environ["APPLICATION_DEBUG"] == "true"
 
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("APPLICATION_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
+    if host.strip()
+]
 
 # Application definition
 INSTALLED_APPS = [
@@ -36,6 +44,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "django_filters",
     "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "django_celery_beat",
     "core",
     "dashboard",
@@ -76,8 +85,7 @@ CORS_ALLOWED_ORIGINS = [
     'http://aralko.hlab.kz',
 ]
 
-if DEBUG:
-    CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_CREDENTIALS = True
 
 ROOT_URLCONF = "agro.urls"
 TEMPLATES = [
@@ -157,8 +165,12 @@ MEDIA_URL = '/media/'
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'core.authentication.CookieJWTAuthentication',
     ),
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '10/minute',
+        'refresh': '30/minute',
+    },
     'DEFAULT_PERMISSION_CLASSES': [
         # 'rest_framework.permissions.AllowAny', # Default is AllowAny, meaning no authentication required by default
         'rest_framework.permissions.IsAuthenticated', # Use this to require auth for all views by default
@@ -167,13 +179,11 @@ REST_FRAMEWORK = {
     'DEFAULT_FILTER_BACKENDS': ('django_filters.rest_framework.DjangoFilterBackend',),
 }
 
-__jwt_access_token_ttl_minute = 15
-if DEBUG:
-    __jwt_access_token_ttl_minute = 120
-
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=__jwt_access_token_ttl_minute),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
 }
 
 CSRF_TRUSTED_ORIGINS.extend([
@@ -198,8 +208,8 @@ LOGGING = {
     },
     'loggers': {
         'django.db.backends': {
-            'handlers': ['console',], # Log to both console and file
-            'level': 'DEBUG',
+            'handlers': ['console',],
+            'level': 'WARNING',
             'propagate': False,
         },
     },

@@ -25,6 +25,7 @@ export interface IntegrationDetail {
   api: string | null;
   every_minute: number;
   headers_hard: Record<string, string> | null;
+  secrets_configured?: boolean;
   body_hard: Record<string, unknown> | null;
   params_hard: Record<string, unknown> | null;
   type: number;

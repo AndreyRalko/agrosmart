@@ -1,5 +1,4 @@
 import { api } from '../client';
-import { getAccessToken } from '../auth';
 import { buildApiUrl } from '../api-url';
 import type {
   Task,
@@ -30,14 +29,12 @@ export async function getTask(id: number): Promise<Task> {
  * Передайте is_force: true чтобы проигнорировать условия.
  */
 export async function createTask(data: TaskCreate): Promise<Task> {
-  const token = getAccessToken();
-
   const response = await fetch(buildApiUrl('task'), {
     method: 'POST',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       'Accept-Language': 'ru',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(data),
   });

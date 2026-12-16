@@ -60,9 +60,10 @@ class DroneUploadView(APIView):
             )
         except ValueError as e:
             return Response({"error": str(e)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
-        except Exception as e:
+        except Exception:
+            logger.exception("Drone NDVI upload failed")
             return Response(
-                {"error": f"Ошибка обработки: {str(e)}"},
+                {"error": "Не удалось обработать файл"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 

@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.db import connections
 from django.db.utils import OperationalError
@@ -28,7 +27,6 @@ def home_page(request):
     status_text = "Работает" if db_healthy else "Ошибка БД"
     status_color = "#16a34a" if db_healthy else "#dc2626"
     db_text = "Подключена" if db_healthy else "Нет соединения"
-    debug_text = "Включён" if settings.DEBUG else "Выключен"
 
     html = f"""<!DOCTYPE html>
 <html lang="ru">
@@ -127,7 +125,6 @@ def home_page(request):
 
     <table>
       <tr><td>База данных</td><td>{db_text}</td></tr>
-      <tr><td>Режим DEBUG</td><td>{debug_text}</td></tr>
       <tr><td>Время сервера</td><td>{now.strftime("%d.%m.%Y %H:%M:%S")}</td></tr>
       <tr><td>Порт</td><td>8001</td></tr>
     </table>

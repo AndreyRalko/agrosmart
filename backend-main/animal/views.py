@@ -29,7 +29,7 @@ class BreedViewSet(viewsets.ModelViewSet):
 
 
 class AnimalViewSet(viewsets.ModelViewSet):
-    queryset = Animal.objects.select_related("breed").all().order_by("id")
+    queryset = Animal.objects.select_related("breed", "group").all().order_by("id")
     filter_backends = [DjangoFilterBackend]
     filterset_class = AnimalFilter
     module_key = "animal"
@@ -77,6 +77,7 @@ class MilkQualityViewSet(viewsets.ModelViewSet):
     queryset = MilkQuality.objects.select_related(
         "animal",
         "animal__breed",
+        "animal__group",
         "person_created",
         "person_updated",
     ).all().order_by("id")

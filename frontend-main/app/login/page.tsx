@@ -16,7 +16,10 @@ function LoginForm() {
   const [error, setError] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
 
-  const from = searchParams.get('from') || '/dashboard';
+  const requestedFrom = searchParams.get('from') || '/dashboard';
+  const from = requestedFrom.startsWith('/') && !requestedFrom.startsWith('//')
+    ? requestedFrom
+    : '/dashboard';
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -46,7 +49,7 @@ function LoginForm() {
       window.location.href = from;
     } catch (err) {
       console.error('Login error in component:', err);
-      setError(t('invalidCredentials') || 'Неверный логин или пароль');
+      setError(err instanceof Error ? err.message : (t('invalidCredentials') || 'Неверный логин или пароль'));
     } finally {
       setLoading(false);
     }

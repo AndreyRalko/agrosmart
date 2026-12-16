@@ -29,7 +29,7 @@ export default function EditIntegrationSidebar({ isOpen, integration, onClose, o
     every_minute: 15,
   });
   const [hasStoredApiKey, setHasStoredApiKey] = useState(false);
-  const [storedApiKey, setStoredApiKey] = useState('');
+  const [storedProvider, setStoredProvider] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [error, setError] = useState('');
@@ -48,18 +48,18 @@ export default function EditIntegrationSidebar({ isOpen, integration, onClose, o
 
     try {
       const details = await getIntegration(integration.id);
-      const storedKey = extractApiKey(details.api, details.headers_hard);
+      const provider = (details.api as IntegrationProvider) || '';
 
       setFormData({
         name_ru: details.name_ru || '',
         name_kk: details.name_kk || '',
         icon: details.icon || '',
-        provider: (details.api as IntegrationProvider) || '',
+        provider,
         apiKey: '',
         every_minute: details.every_minute || 15,
       });
-      setStoredApiKey(storedKey);
-      setHasStoredApiKey(!!storedKey);
+      setStoredProvider(provider);
+      setHasStoredApiKey(Boolean(details.secrets_configured) || Boolean(extractApiKey(details.api, details.headers_hard)));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load integration details';
       setError(message);
@@ -85,13 +85,9 @@ export default function EditIntegrationSidebar({ isOpen, integration, onClose, o
       setError('Выберите провайдера');
       return;
     }
-    if (!hasStoredApiKey && !formData.apiKey.trim()) {
-      setError('Укажите API-ключ');
-      return;
-    }
-
-    const apiKeyToUse = formData.apiKey.trim() || storedApiKey;
-    if (!apiKeyToUse) {
+    const typedKey = formData.apiKey.trim();
+    const providerChanged = formData.provider !== storedProvider;
+    if (!typedKey && (!hasStoredApiKey || providerChanged)) {
       setError('Укажите API-ключ');
       return;
     }
@@ -105,7 +101,7 @@ export default function EditIntegrationSidebar({ isOpen, integration, onClose, o
         name_kk: formData.name_kk,
         icon: formData.icon.trim() || undefined,
         every_minute: formData.every_minute,
-        ...buildProviderConfig(formData.provider, apiKeyToUse),
+        ...(typedKey ? buildProviderConfig(formData.provider, typedKey) : { api: formData.provider }),
       };
 
       await updateIntegration(integration.id, submitData);

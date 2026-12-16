@@ -37,3 +37,22 @@ export async function getIntegrationLogs(params?: IntegrationLogQueryParams): Pr
 export async function getIntegrationLog(id: number): Promise<IntegrationLog> {
   return api.get<IntegrationLog>(`/integration-logs/${id}/`);
 }
+
+export interface IntegrationRunSummaryItem {
+  id: number;
+  name: string;
+  success: number;
+  failed: number;
+}
+
+export interface IntegrationRunSummary {
+  hours: number;
+  success: number;
+  failed: number;
+  total: number;
+  integrations: IntegrationRunSummaryItem[];
+}
+
+export async function getIntegrationRunSummary(): Promise<IntegrationRunSummary> {
+  return api.get<IntegrationRunSummary>('/integration-logs/summary/');
+}

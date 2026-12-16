@@ -1,4 +1,4 @@
-import { api } from '../client';
+import { api, ApiError } from '../client';
 import type {
   IntegrationDataField,
   IntegrationDataFieldListResponse,
@@ -47,4 +47,15 @@ export async function getLastIntegrationDataField(
   queryParams.append('dt', params.dt);
 
   return api.get<IntegrationDataField>(`/integration-data-field/last/?${queryParams.toString()}`);
+}
+
+export async function getLastIntegrationDataFieldOrNull(
+  params: IntegrationDataFieldLastParams
+): Promise<IntegrationDataField | null> {
+  try {
+    return await getLastIntegrationDataField(params);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
 }

@@ -1,3 +1,5 @@
+import type { AnimalGroupShort } from './group';
+
 export interface AnimalBreed {
   id: number;
   name: string;
@@ -6,6 +8,7 @@ export interface AnimalBreed {
 export interface Animal {
   id: number;
   breed: AnimalBreed;
+  group: AnimalGroupShort | null;
   birthday: string;
   tag: string;
   daily_yield_litre: number;
@@ -13,6 +16,7 @@ export interface Animal {
 
 export interface AnimalCreate {
   breed_id: number;
+  group_id?: number | null;
   birthday: string;
   tag: string;
   daily_yield_litre: number;
@@ -20,6 +24,7 @@ export interface AnimalCreate {
 
 export interface AnimalUpdate {
   breed_id?: number;
+  group_id?: number | null;
   birthday?: string;
   tag?: string;
   daily_yield_litre?: number;

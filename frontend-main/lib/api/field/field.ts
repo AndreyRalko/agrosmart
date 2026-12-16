@@ -6,6 +6,19 @@ export async function getFields(no?: string): Promise<FieldListResponse> {
   return api.get<FieldListResponse>(`/field/${params}`);
 }
 
+const MAX_PAGE_SIZE = 100;
+
+export async function getAllFields(no?: string): Promise<Field[]> {
+  const all: Field[] = [];
+  for (let page = 1; ; page += 1) {
+    const params = new URLSearchParams({ page: String(page), page_size: String(MAX_PAGE_SIZE) });
+    if (no) params.set('no', no);
+    const data = await api.get<FieldListResponse>(`/field/?${params.toString()}`);
+    all.push(...(data.results || []));
+    if (!data.next) return all;
+  }
+}
+
 export async function createField(data: FieldCreate): Promise<Field> {
   return api.post<Field>('/field/', data);
 }

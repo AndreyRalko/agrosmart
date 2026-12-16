@@ -1,6 +1,11 @@
 import { useState, useEffect } from 'react';
 import { isAuthenticated, logout as logoutApi } from '@/lib/api/auth';
 
+function clearLegacyTokenStorage(): void {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
+}
+
 export function useAuth() {
   const [authenticated, setAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -10,6 +15,7 @@ export function useAuth() {
     setMounted(true);
     
     const checkAuth = () => {
+      clearLegacyTokenStorage();
       const auth = isAuthenticated();
       setAuthenticated(auth);
       setLoading(false);

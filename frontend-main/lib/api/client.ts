@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { getAccessToken, refreshToken, logout } from './auth';
+import { refreshToken, logout } from './auth';
 import { buildApiUrl } from './api-url';
 
 export class ApiError extends Error {
@@ -37,32 +37,20 @@ export async function apiClient<T = any>(
     Object.assign(headers, extra);
   }
 
-  // Add Authorization header if not skipped
-  if (!skipAuth) {
-    const token = getAccessToken();
-    if (token) {
-      (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
-    }
-  }
-
   try {
     let response = await fetch(buildApiUrl(endpoint), {
       ...fetchOptions,
       headers,
+      credentials: 'include',
     });
 
-    // Handle 401 - try refresh token
     if (response.status === 401 && !skipAuth) {
       try {
         await refreshToken();
-        const newToken = getAccessToken();
-        if (newToken) {
-          (headers as Record<string, string>)['Authorization'] = `Bearer ${newToken}`;
-        }
-        
         response = await fetch(buildApiUrl(endpoint), {
           ...fetchOptions,
           headers,
+          credentials: 'include',
         });
       } catch (error) {
         logout();
