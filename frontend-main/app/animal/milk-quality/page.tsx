@@ -2,12 +2,17 @@
 
 import { useState, useEffect } from 'react';
 import { getMilkQualities } from '@/lib/api/animal/milk-quality';
-import { getAnimals } from '@/lib/api/animal/animal';
+import { getAnimalsPage } from '@/lib/api/animal/animal';
+import { getHerdMilkSummary } from '@/lib/api/animal/group';
 import { useTranslation } from '@/lib/hooks/useTranslation';
 import type { MilkQuality } from '@/lib/types/animal/milk-quality';
 import type { Animal } from '@/lib/types/animal/animal';
+import type { HerdMilkSummary } from '@/lib/types/animal/group';
 import CreateMilkQualitySidebar from '@/components/animal/milk-quality/CreateMilkQualitySidebar';
 import EditMilkQualitySidebar from '@/components/animal/milk-quality/EditMilkQualitySidebar';
+import MilkChart from '@/components/animal/MilkChart';
+
+const YIELD_PERIODS = [7, 30, 90];
 
 export default function MilkQualityPage() {
   const { t } = useTranslation();
@@ -24,11 +29,28 @@ export default function MilkQualityPage() {
   const [searchAnimalId, setSearchAnimalId] = useState('');
   const [searchDateFrom, setSearchDateFrom] = useState('');
   const [searchDateTo, setSearchDateTo] = useState('');
+  const [yieldDays, setYieldDays] = useState(30);
+  const [yieldSummary, setYieldSummary] = useState<HerdMilkSummary | null>(null);
+  const [yieldError, setYieldError] = useState('');
 
   useEffect(() => {
     loadMilkQualities();
     loadAnimals();
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const animalId = searchAnimalId ? Number(searchAnimalId) : undefined;
+    getHerdMilkSummary(yieldDays, animalId)
+      .then((data) => { if (!cancelled) { setYieldSummary(data); setYieldError(''); } })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setYieldSummary(null);
+          setYieldError(err instanceof Error ? err.message : 'Не удалось загрузить надои');
+        }
+      });
+    return () => { cancelled = true; };
+  }, [yieldDays, searchAnimalId]);
 
   const loadMilkQualities = async () => {
     try {
@@ -45,7 +67,7 @@ export default function MilkQualityPage() {
 
   const loadAnimals = async () => {
     try {
-      const data = await getAnimals();
+      const data = await getAnimalsPage({ page: 1, pageSize: 100 });
       setAnimals(data.results || []);
     } catch (err) {
       console.error('Failed to load animals:', err);
@@ -186,6 +208,45 @@ export default function MilkQualityPage() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="mb-6 bg-white border border-neutral-200 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 className="text-lg font-semibold text-neutral-900">Надои</h2>
+          <div className="flex gap-2">
+            {YIELD_PERIODS.map((days) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() => setYieldDays(days)}
+                className={`px-3 py-1.5 text-sm border transition-colors ${yieldDays === days ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50'}`}
+              >
+                {days} дн.
+              </button>
+            ))}
+          </div>
+        </div>
+        {yieldError && <p className="text-sm text-red-600 mb-3">{yieldError}</p>}
+        {yieldSummary && (
+          <div className="grid grid-cols-2 gap-4 mb-4">
+            <div>
+              <div className="text-2xl font-semibold text-neutral-900">
+                {yieldSummary.avg_daily_liters == null ? '—' : Number(yieldSummary.avg_daily_liters).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}
+              </div>
+              <div className="text-xs text-neutral-500 mt-1">
+                {searchAnimalId ? 'Средний надой, л/сут' : 'Средний надой стада, л/сут'}
+              </div>
+            </div>
+            <div>
+              <div className="text-2xl font-semibold text-neutral-900">{yieldSummary.animals_with_data}</div>
+              <div className="text-xs text-neutral-500 mt-1">Животных с данными</div>
+            </div>
+          </div>
+        )}
+        <MilkChart
+          title={searchAnimalId ? 'Надой выбранного животного' : 'Надой стада за сутки'}
+          days={yieldSummary?.daily ?? []}
+        />
       </div>
 
       <div className="md:hidden space-y-3">

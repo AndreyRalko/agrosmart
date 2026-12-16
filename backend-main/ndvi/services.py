@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import rasterio
 import io
@@ -48,7 +50,7 @@ def calculate_ndvi(file) -> dict:
 
 
 def save_drone_upload(file, field, flight_date) -> DroneUpload:
-    filename = file.name
+    filename = os.path.basename(str(file.name).replace("\\", "/")) or "upload.tif"
     ext = '.' + filename.rsplit('.', 1)[-1].lower()
     file_size_mb = round(file.size / (1024 * 1024), 2)
     file_type = FILE_TYPE_MAP.get(ext, 'Unknown')

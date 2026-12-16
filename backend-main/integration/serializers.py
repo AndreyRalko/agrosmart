@@ -2,6 +2,7 @@ from rest_framework import serializers
 from core.serializer import TranslationSerializerReqLangMixinV2, TranslationSerializerMixin
 from field.models import Field
 from .models import Integration, IntegrationLog, IntegrationTemperatureField, IntegrationField, IntegrationDataField
+from .redact import mask_headers, merge_headers, redact_data, secrets_configured
 
 class IntegrationFieldSerializerRead(TranslationSerializerReqLangMixinV2, serializers.ModelSerializer):
     class Meta:
@@ -28,6 +29,12 @@ class IntegrationSerializerRead(TranslationSerializerReqLangMixinV2, serializers
             "fields"
         )
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["headers_hard"] = mask_headers(instance.headers_hard)
+        data["secrets_configured"] = secrets_configured(instance.headers_hard)
+        return data
+
 
 class IntegrationSerializerWrite(TranslationSerializerMixin, serializers.ModelSerializer):
     required_translation_fields = {"name": True}
@@ -50,6 +57,18 @@ class IntegrationSerializerWrite(TranslationSerializerMixin, serializers.ModelSe
             "every_minute": {"required": False},
         }
 
+    def update(self, instance, validated_data):
+        incoming = validated_data.get("headers_hard")
+        if incoming is not None:
+            validated_data["headers_hard"] = merge_headers(instance.headers_hard, incoming)
+        return super().update(instance, validated_data)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["headers_hard"] = mask_headers(instance.headers_hard)
+        data["secrets_configured"] = secrets_configured(instance.headers_hard)
+        return data
+
 class IntegrationLogSerializerRead(serializers.ModelSerializer):
     status_display = serializers.CharField(source="get_status_display", read_only=True)
 
@@ -67,6 +86,12 @@ class IntegrationLogSerializerRead(serializers.ModelSerializer):
             "created_at",
         )
         read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["result"] = None
+        data["error"] = redact_data(data.get("error"))
+        return data
 
 
 class IntegrationTemperatureFieldSerializerRead(serializers.ModelSerializer):

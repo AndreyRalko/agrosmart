@@ -1,19 +1,52 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
-import { getFields } from '@/lib/api/field/field';
+import { getAllFields } from '@/lib/api/field/field';
+import { loadFieldPoints } from '@/lib/api/field/field-points';
+import { deleteFieldSensor, updateFieldSensor } from '@/lib/api/field/sensor';
 import { useTranslation } from '@/lib/hooks/useTranslation';
+import { parseDrfError } from '@/lib/utils/drf-errors';
+import { pointInPolygon } from '@/lib/utils/heatmap';
 import type { Field } from '@/lib/types/field/field';
+import type { FieldGeometry, FieldPoint, HeatMetric } from '@/lib/types/map/field-point';
+import type { FieldSensor } from '@/lib/types/field/sensor';
 import CreateFieldSidebar from '@/components/field/CreateFieldSidebar';
 import EditFieldSidebar from '@/components/field/EditFieldSidebar';
-import { DEFAULT_MAP_CENTER } from '@/lib/constants/map';
+import SensorFormModal from '@/components/field/SensorFormModal';
+import SensorPopup from '@/components/field/SensorPopup';
+import SensorValuesModal from '@/components/field/SensorValuesModal';
 
 // Динамический импорт карты
-const YandexMap = dynamic(() => import('@/components/maps/YandexMap'), {
+const FieldHeatMap = dynamic(() => import('@/components/maps/FieldHeatMap'), {
   ssr: false,
   loading: () => <div className="w-full h-[500px] bg-neutral-100 animate-pulse rounded-lg" />
 });
+
+const LAYER_KEY = 'fields.heatmap.layers';
+const LAYER_OPTIONS: { value: HeatMetric; label: string }[] = [
+  { value: 'temperature', label: 'Температура' },
+  { value: 'humidity', label: 'Влажность' },
+];
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+/** metrics — включённые слои, fill — слой заливки (включённый последним). */
+interface LayerState {
+  metrics: HeatMetric[];
+  fill: HeatMetric | null;
+}
+const isMetric = (v: unknown): v is HeatMetric => v === 'temperature' || v === 'humidity';
+
+function readStoredLayers(): LayerState {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAYER_KEY) ?? 'null');
+    const metrics: HeatMetric[] = Array.isArray(raw?.metrics) ? raw.metrics.filter(isMetric) : [];
+    const fill: HeatMetric | null = isMetric(raw?.fill) && metrics.includes(raw.fill) ? raw.fill : metrics[metrics.length - 1] ?? null;
+    return { metrics, fill };
+  } catch {
+    return { metrics: [], fill: null };
+  }
+}
 
 export default function FieldsPage() {
   const { t } = useTranslation();
@@ -27,15 +60,57 @@ export default function FieldsPage() {
   const [searchNo, setSearchNo] = useState('');
   const [showMap, setShowMap] = useState(false);
 
+  // Слой тепловой карты
+  const [layers, setLayers] = useState<LayerState>(readStoredLayers);
+  const [atDate, setAtDate] = useState('');
+  const [atHour, setAtHour] = useState(12);
+  const [weather, setWeather] = useState<Record<HeatMetric, FieldPoint[]>>({ temperature: [], humidity: [], ndvi: [] });
+  const [weatherReference, setWeatherReference] = useState<Date>(() => new Date());
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherError, setWeatherError] = useState('');
+  const [weatherFailed, setWeatherFailed] = useState(0);
+  const [weatherReload, setWeatherReload] = useState(0);
+
+  // Датчики на карте
+  const [sensors, setSensors] = useState<FieldSensor[]>([]);
+  const [addMode, setAddMode] = useState(false);
+  const [sensorForm, setSensorForm] = useState<{ fieldId?: number; lat?: number; lon?: number } | null>(null);
+  const [selectedSensorId, setSelectedSensorId] = useState<number | null>(null);
+  const [movingSensorId, setMovingSensorId] = useState<number | null>(null);
+  const [valuesSensor, setValuesSensor] = useState<FieldSensor | null>(null);
+  const [sensorBusy, setSensorBusy] = useState(false);
+  const [sensorHint, setSensorHint] = useState('');
+
   useEffect(() => {
     loadFields();
   }, []);
 
+  const toggleLayer = (metric: HeatMetric) => {
+    const on = layers.metrics.includes(metric);
+    const metrics = on ? layers.metrics.filter(m => m !== metric) : [...layers.metrics, metric];
+    // Заливка — по последней включённой
+    const fill = on ? (layers.fill === metric ? metrics[metrics.length - 1] ?? null : layers.fill) : metric;
+    const next = { metrics, fill };
+    setLayers(next);
+    try {
+      localStorage.setItem(LAYER_KEY, JSON.stringify(next));
+    } catch {
+      // localStorage недоступен (приватный режим и т.п.) — выбор просто не запоминается
+    }
+  };
+  const anyLayer = layers.metrics.length > 0;
+
+  // Выбранный момент; пустая дата — последние значения
+  const at = useMemo(() => {
+    if (!atDate) return null;
+    const d = new Date(`${atDate}T${String(atHour).padStart(2, '0')}:00:00`);
+    return isNaN(d.getTime()) ? null : d;
+  }, [atDate, atHour]);
+
   const loadFields = async (no?: string) => {
     try {
       setLoading(true);
-      const data = await getFields(no);
-      setFields(data.results || []);
+      setFields(await getAllFields(no));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load fields';
       setError(message);
@@ -115,12 +190,106 @@ export default function FieldsPage() {
       }
     });
 
-    return { polygons };
+    // Вычисляем центр карты (среднее всех координат)
+    let center: [number, number] = [43.238293, 76.889709]; // Алматы по умолчанию
+    
+    if (polygons.length > 0) {
+      const allCoords = polygons.flatMap(p => p.coordinates);
+      const avgLat = allCoords.reduce((sum, c) => sum + c[0], 0) / allCoords.length;
+      const avgLng = allCoords.reduce((sum, c) => sum + c[1], 0) / allCoords.length;
+      center = [avgLat, avgLng];
+    }
+
+    return { polygons, center };
   };
 
   const mapData = getMapData();
 
-  // Обработчик клика на полигон
+  const geometries = useMemo<FieldGeometry[]>(
+    () => mapData.polygons.map(p => ({
+      id: p.fieldId,
+      no: fields.find(f => f.id === p.fieldId)?.no ?? '',
+      square: fields.find(f => f.id === p.fieldId)?.square ?? 0,
+      polygon: p.coordinates,
+    })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fields],
+  );
+
+  // Значения на карте: датчики поля, а для полей без датчиков (при включённом слое) — погода центра
+  useEffect(() => {
+    if (!showMap || geometries.length === 0) return;
+    let cancelled = false;
+    setWeatherLoading(true);
+    setWeatherError('');
+    loadFieldPoints(geometries, at, { weatherFallback: anyLayer })
+      .then(res => {
+        if (cancelled) return;
+        setWeather(res.points);
+        setSensors(res.sensors);
+        setWeatherFailed(res.failed);
+        setWeatherReference(at ?? new Date());
+      })
+      .catch(err => {
+        if (!cancelled) setWeatherError(parseDrfError(err, [], 'Не удалось загрузить данные карты').message);
+      })
+      .finally(() => { if (!cancelled) setWeatherLoading(false); });
+    return () => { cancelled = true; };
+  }, [showMap, anyLayer, geometries, at, weatherReload]);
+
+  const reloadMapData = () => setWeatherReload(n => n + 1);
+  const selectedSensor = sensors.find(s => s.id === selectedSensorId) ?? null;
+
+  // Клик по карте в режиме добавления: определяем поле по точке; вне полей — подсказка
+  const handleMapClick = (lat: number, lon: number) => {
+    const field = geometries.find(g => pointInPolygon(lat, lon, g.polygon));
+    if (!field) {
+      setSensorHint('Точка вне полей: датчик можно поставить только внутри контура поля.');
+      return;
+    }
+    setSensorHint('');
+    setAddMode(false);
+    setSensorForm({ fieldId: field.id, lat, lon });
+  };
+
+  // Перетаскивание маркера: точка должна остаться внутри своего поля, иначе маркер возвращается на место
+  const handleSensorMove = async (sensorId: number, lat: number, lon: number) => {
+    const sensor = sensors.find(s => s.id === sensorId);
+    const field = geometries.find(g => g.id === sensor?.field);
+    const revert = () => setSensors(prev => [...prev]);
+    if (!sensor || !field) return revert();
+    if (!pointInPolygon(lat, lon, field.polygon)) {
+      setSensorHint('Датчик нельзя вынести за контур своего поля.');
+      return revert();
+    }
+    setSensorBusy(true);
+    try {
+      await updateFieldSensor(sensorId, { lat: lat.toFixed(6), lon: lon.toFixed(6) });
+      setSensorHint('');
+      reloadMapData();
+    } catch (err) {
+      setSensorHint(parseDrfError(err, ['lat', 'lon'], 'Не удалось переместить датчик').message);
+      revert();
+    } finally {
+      setSensorBusy(false);
+    }
+  };
+
+  const handleSensorDelete = async (sensor: FieldSensor) => {
+    if (!window.confirm(`Удалить датчик «${sensor.name}» вместе с историей значений?`)) return;
+    setSensorBusy(true);
+    try {
+      await deleteFieldSensor(sensor.id);
+      setSelectedSensorId(null);
+      setMovingSensorId(null);
+      reloadMapData();
+    } catch (err) {
+      setSensorHint(parseDrfError(err, [], 'Не удалось удалить датчик').message);
+    } finally {
+      setSensorBusy(false);
+    }
+  };
+
   const handlePolygonClick = (fieldId: number) => {
     const field = fields.find(f => f.id === fieldId);
     if (field) {
@@ -213,13 +382,113 @@ export default function FieldsPage() {
           <div className="mb-3 p-3 bg-blue-50 border border-blue-200 rounded text-sm text-blue-900">
             💡 <strong>Совет:</strong> Нажмите на любое поле на карте, чтобы открыть его редактирование
           </div>
-          <YandexMap
-            center={DEFAULT_MAP_CENTER}
-            zoom={13}
-            polygons={mapData.polygons}
-            height="500px"
-            onPolygonClick={handlePolygonClick}
-          />
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-4 text-sm text-neutral-700" role="group" aria-label="Слои карты">
+              {LAYER_OPTIONS.map(o => (
+                <label key={o.value} className="inline-flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={layers.metrics.includes(o.value)}
+                    onChange={() => toggleLayer(o.value)}
+                    className="w-4 h-4 accent-neutral-900"
+                  />
+                  {o.label}
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => { setAddMode(m => !m); setSensorHint(''); setMovingSensorId(null); }}
+                className={`px-3 py-1.5 border text-sm transition-colors ${addMode ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50'}`}
+              >
+                {addMode ? 'Отменить добавление' : 'Добавить датчик'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAddMode(false); setSensorForm({}); }}
+                disabled={geometries.length === 0}
+                className="px-3 py-1.5 border border-neutral-300 bg-white text-sm text-neutral-700 hover:bg-neutral-50 disabled:text-neutral-400"
+              >
+                Датчик по координатам
+              </button>
+            </div>
+            {anyLayer && (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-neutral-700">
+                <input
+                  type="date"
+                  value={atDate}
+                  onChange={e => setAtDate(e.target.value)}
+                  aria-label="Дата"
+                  className="px-2 py-1.5 bg-white border border-neutral-300 text-sm focus:outline-none focus:border-neutral-900"
+                />
+                <select
+                  value={atHour}
+                  onChange={e => setAtHour(Number(e.target.value))}
+                  disabled={!atDate}
+                  aria-label="Час"
+                  className="px-2 py-1.5 bg-white border border-neutral-300 text-sm focus:outline-none focus:border-neutral-900 disabled:opacity-50"
+                >
+                  {HOURS.map(h => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                </select>
+                {atDate ? (
+                  <button type="button" onClick={() => setAtDate('')} className="px-2 py-1.5 border border-neutral-300 bg-white hover:bg-neutral-50">
+                    Сейчас
+                  </button>
+                ) : (
+                  <span className="text-neutral-500">последние значения</span>
+                )}
+                {weatherLoading && <span className="text-neutral-500">Загрузка…</span>}
+              </div>
+            )}
+          </div>
+          {addMode && <p className="mb-3 text-sm text-neutral-700">Кликните по полю на карте, чтобы поставить датчик.</p>}
+          {sensorHint && <p className="mb-3 text-sm text-amber-700">{sensorHint}</p>}
+          {weatherError && (
+            <div className="mb-3 p-3 bg-red-50 border border-red-200 text-sm text-red-700 flex items-center justify-between gap-3">
+              <span className="whitespace-pre-line">{weatherError}</span>
+              <button type="button" onClick={() => setWeatherReload(n => n + 1)} className="px-3 py-1 border border-red-300 bg-white hover:bg-red-100">
+                Повторить
+              </button>
+            </div>
+          )}
+          {!weatherError && weatherFailed > 0 && (
+            <p className="mb-3 text-sm text-amber-700">Не удалось получить данные по полям: {weatherFailed}</p>
+          )}
+          <div className="relative">
+            <FieldHeatMap
+              fields={geometries}
+              metrics={layers.metrics}
+              fillMetric={layers.fill}
+              points={weather}
+              reference={weatherReference}
+              height="500px"
+              onFieldClick={handlePolygonClick}
+              sensors={sensors}
+              addMode={addMode}
+              movingSensorId={movingSensorId}
+              onMapClick={handleMapClick}
+              onSensorClick={id => { setSelectedSensorId(id); setMovingSensorId(null); }}
+              onSensorMove={handleSensorMove}
+            />
+            {selectedSensor && (
+              <SensorPopup
+                sensor={selectedSensor}
+                fieldNo={geometries.find(g => g.id === selectedSensor.field)?.no ?? ''}
+                moving={movingSensorId === selectedSensor.id}
+                busy={sensorBusy}
+                onEnterValues={() => setValuesSensor(selectedSensor)}
+                onToggleMove={() => setMovingSensorId(id => (id === selectedSensor.id ? null : selectedSensor.id))}
+                onDelete={() => handleSensorDelete(selectedSensor)}
+                onClose={() => { setSelectedSensorId(null); setMovingSensorId(null); }}
+              />
+            )}
+          </div>
+          {anyLayer && (
+            <p className="mt-2 text-xs text-neutral-500">
+              Источник: значения датчиков поля; для полей без датчиков — прогноз погоды, одна точка на поле (центр).
+            </p>
+          )}
         </div>
       )}
 
@@ -363,11 +632,26 @@ export default function FieldsPage() {
         onSuccess={handleCreateSuccess}
       />
 
+      {sensorForm && (
+        <SensorFormModal
+          key={`${sensorForm.fieldId ?? 'x'}-${sensorForm.lat ?? ''}-${sensorForm.lon ?? ''}`}
+          fields={geometries}
+          fixedFieldId={sensorForm.fieldId}
+          initial={sensorForm.lat !== undefined && sensorForm.lon !== undefined ? { lat: sensorForm.lat, lon: sensorForm.lon } : null}
+          onClose={() => setSensorForm(null)}
+          onSaved={() => { setSensorForm(null); reloadMapData(); }}
+        />
+      )}
+      {valuesSensor && (
+        <SensorValuesModal sensor={valuesSensor} onClose={() => setValuesSensor(null)} onSaved={() => { setValuesSensor(null); reloadMapData(); }} />
+      )}
+
       <EditFieldSidebar
         isOpen={isEditSidebarOpen}
         field={selectedField}
         onClose={() => setIsEditSidebarOpen(false)}
         onSuccess={handleEditSuccess}
+        onSensorsChanged={reloadMapData}
       />
     </div>
   );

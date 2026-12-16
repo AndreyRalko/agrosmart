@@ -3,7 +3,7 @@ from rest_framework.validators import UniqueValidator
 
 from core.serializer import TranslationSerializerReqLangMixinV2, TranslationSerializerMixin  # :contentReference[oaicite:1]{index=1}
 from personal.serializers import PersonShortSerializer
-from .models import Breed, Animal, MilkQuality
+from .models import Breed, Animal, AnimalGroup, MilkQuality
 
 from django.utils.translation import gettext_lazy as _
 
@@ -24,13 +24,20 @@ class BreedSerializerWrite(TranslationSerializerMixin, serializers.ModelSerializ
         fields = ("id", "name")
 
 
+class AnimalGroupShortSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AnimalGroup
+        fields = ("id", "name", "group_type")
+
+
 # ---------- Animal ----------
 class AnimalSerializerRead(serializers.ModelSerializer):
     breed = BreedSerializerRead(read_only=True)
+    group = AnimalGroupShortSerializer(read_only=True)
 
     class Meta:
         model = Animal
-        fields = ("id", "breed", "birthday", "tag", "daily_yield_litre")
+        fields = ("id", "breed", "group", "birthday", "tag", "daily_yield_litre")
 
 
 class AnimalSerializerWrite(serializers.ModelSerializer):
@@ -38,6 +45,13 @@ class AnimalSerializerWrite(serializers.ModelSerializer):
         queryset=Breed.objects.all(),
         source="breed",
         write_only=True
+    )
+    group_id = serializers.PrimaryKeyRelatedField(
+        queryset=AnimalGroup.objects.all(),
+        source="group",
+        write_only=True,
+        required=False,
+        allow_null=True,
     )
 
     tag = serializers.CharField(
@@ -50,7 +64,7 @@ class AnimalSerializerWrite(serializers.ModelSerializer):
 
     class Meta:
         model = Animal
-        fields = ("id", "breed_id", "birthday", "tag", "daily_yield_litre")
+        fields = ("id", "breed_id", "group_id", "birthday", "tag", "daily_yield_litre")
 
 
 # ---------- MilkQuality ----------
@@ -69,6 +83,9 @@ class MilkQualitySerializerRead(serializers.ModelSerializer):
             "report_date",
             "fat_percent",
             "protein_percent",
+            "lactose_percent",
+            "somatic_cells",
+            "urea_mg_dl",
             "created_at",
             "updated_at",
         )
@@ -89,6 +106,9 @@ class MilkQualitySerializerWrite(serializers.ModelSerializer):
             "report_date",
             "fat_percent",
             "protein_percent",
+            "lactose_percent",
+            "somatic_cells",
+            "urea_mg_dl",
         )
 
     def create(self, validated_data):

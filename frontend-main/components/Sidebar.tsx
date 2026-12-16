@@ -145,6 +145,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const animalSubItems = [
     { name: 'Породы', href: '/animal/breeds' },
     { name: 'Животные', href: '/animal' },
+    { name: 'Группы', href: '/animal/groups' },
     { name: 'Качество молока', href: '/animal/milk-quality' },
   ];
 

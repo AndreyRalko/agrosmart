@@ -1,2 +1,2 @@
 @echo off
-python manage.py runserver 0.0.0.0:8001
+venv\Scripts\python.exe manage.py runserver 127.0.0.1:8001

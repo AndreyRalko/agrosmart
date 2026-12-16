@@ -1,5 +1,4 @@
 import { apiClient } from '../client';
-import { getAccessToken } from '../auth';
 import { buildApiUrl } from '../api-url';
 
 export interface NdviStats {
@@ -55,15 +54,12 @@ export function getNdviHistory(fieldId: number): Promise<NdviHistoryResponse> {
 }
 
 export async function uploadNdvi(file: File): Promise<NdviUploadResult> {
-  const token = getAccessToken();
   const formData = new FormData();
   formData.append('file', file);
 
   const response = await fetch(buildApiUrl('api/ndvi/upload'), {
     method: 'POST',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    credentials: 'include',
     body: formData,
   });
 

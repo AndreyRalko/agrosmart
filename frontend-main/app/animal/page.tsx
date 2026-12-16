@@ -1,13 +1,15 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getAnimals } from '@/lib/api/animal/animal';
+import { getAnimalsPage } from '@/lib/api/animal/animal';
 import { getAnimalBreeds } from '@/lib/api/animal/breed';
 import { useTranslation } from '@/lib/hooks/useTranslation';
 import type { Animal } from '@/lib/types/animal/animal';
 import type { AnimalBreed } from '@/lib/types/animal/breed';
 import CreateAnimalSidebar from '@/components/animal/CreateAnimalSidebar';
 import EditAnimalSidebar from '@/components/animal/EditAnimalSidebar';
+import AnimalMilkPanel from '@/components/animal/AnimalMilkPanel';
+import { useAnimalGroups } from '@/components/animal/GroupSelect';
 
 export default function AnimalsPage() {
   const { t } = useTranslation();
@@ -23,16 +25,24 @@ export default function AnimalsPage() {
   // Search filters
   const [searchTag, setSearchTag] = useState('');
   const [searchBreedId, setSearchBreedId] = useState('');
+  const [searchGroup, setSearchGroup] = useState('');
+  const [milkAnimal, setMilkAnimal] = useState<Animal | null>(null);
+  const { groups } = useAnimalGroups();
 
   useEffect(() => {
     loadAnimals();
     loadBreeds();
   }, []);
 
-  const loadAnimals = async (tag?: string) => {
+  const loadAnimals = async (tag?: string, group?: string) => {
     try {
       setLoading(true);
-      const data = await getAnimals(tag);
+      const data = await getAnimalsPage({
+        tag,
+        group: group && group !== 'none' ? Number(group) : undefined,
+        noGroup: group === 'none',
+        pageSize: 100,
+      });
       setAnimals(data.results || []);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load animals';
@@ -67,12 +77,13 @@ export default function AnimalsPage() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    loadAnimals(searchTag || undefined);
+    loadAnimals(searchTag || undefined, searchGroup);
   };
 
   const handleClearSearch = () => {
     setSearchTag('');
     setSearchBreedId('');
+    setSearchGroup('');
     loadAnimals();
   };
 
@@ -129,7 +140,7 @@ export default function AnimalsPage() {
         </div>
 
         <form onSubmit={handleSearch} className="bg-white border border-neutral-200 p-4 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-neutral-700 mb-1.5">
                 Метка (тег)
@@ -158,6 +169,23 @@ export default function AnimalsPage() {
                 ))}
               </select>
             </div>
+
+            <div>
+              <label className="block text-xs font-medium text-neutral-700 mb-1.5">
+                Группа
+              </label>
+              <select
+                value={searchGroup}
+                onChange={(e) => setSearchGroup(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-neutral-300 text-neutral-900 text-sm focus:outline-none focus:border-neutral-900 transition-colors"
+              >
+                <option value="">Все</option>
+                <option value="none">Без группы</option>
+                {groups.map(group => (
+                  <option key={group.id} value={group.id}>{group.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="flex gap-2">
@@ -167,7 +195,7 @@ export default function AnimalsPage() {
             >
               Поиск
             </button>
-            {(searchTag || searchBreedId) && (
+            {(searchTag || searchBreedId || searchGroup) && (
               <button
                 type="button"
                 onClick={handleClearSearch}
@@ -210,9 +238,16 @@ export default function AnimalsPage() {
                 <span className="text-neutral-900">{animal.birthday}</span>
               </div>
               <div>
+                <span className="text-neutral-500">Группа:</span>{' '}
+                <span className="text-neutral-900">{animal.group?.name ?? 'без группы'}</span>
+              </div>
+              <div>
                 <span className="text-neutral-500">Суточный удой:</span>{' '}
                 <span className="text-neutral-900">{animal.daily_yield_litre} л</span>
               </div>
+              <button onClick={() => setMilkAnimal(animal)} className="text-xs text-neutral-700 hover:text-neutral-900 underline">
+                Надои
+              </button>
             </div>
           </div>
         ))}
@@ -251,6 +286,9 @@ export default function AnimalsPage() {
                 Порода
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-neutral-600 uppercase tracking-wider">
+                Группа
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-neutral-600 uppercase tracking-wider">
                 Дата рождения
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-neutral-600 uppercase tracking-wider">
@@ -274,12 +312,16 @@ export default function AnimalsPage() {
                   <div className="text-sm text-neutral-900">{animal.breed.name}</div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
+                  <div className="text-sm text-neutral-900">{animal.group?.name ?? 'без группы'}</div>
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap">
                   <div className="text-sm text-neutral-900">{animal.birthday}</div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <div className="text-sm text-neutral-900">{animal.daily_yield_litre}</div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
+                  <button onClick={() => setMilkAnimal(animal)} className="text-xs text-neutral-700 hover:text-neutral-900 underline mr-3 align-middle">Надои</button>
                   <button
                     onClick={() => handleEditClick(animal)}
                     className="text-neutral-600 hover:text-neutral-900 transition-colors"
@@ -314,6 +356,8 @@ export default function AnimalsPage() {
         onClose={() => setIsEditSidebarOpen(false)}
         onSuccess={handleEditSuccess}
       />
+
+      <AnimalMilkPanel animal={milkAnimal} onClose={() => setMilkAnimal(null)} />
     </div>
   );
 }

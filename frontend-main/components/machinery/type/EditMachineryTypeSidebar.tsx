@@ -32,20 +32,17 @@ export default function EditMachineryTypeSidebar({ isOpen, type, onClose, onSucc
   const loadTypeDetail = async (id: number) => {
   setLoadingDetail(true);
   try {
-    const token = localStorage.getItem('access_token');
-    
-    // Делаем два параллельных запроса с разными языками
     const [ruResponse, kkResponse] = await Promise.all([
       fetch(buildApiUrl(`machinery/type/${id}`), {
-        headers: { 
+        credentials: 'include',
+        headers: {
           'Accept-Language': 'ru',
-          'Authorization': `Bearer ${token}`
         }
       }),
       fetch(buildApiUrl(`machinery/type/${id}`), {
-        headers: { 
+        credentials: 'include',
+        headers: {
           'Accept-Language': 'kk',
-          'Authorization': `Bearer ${token}`
         }
       })
     ]);
@@ -82,27 +79,22 @@ export default function EditMachineryTypeSidebar({ isOpen, type, onClose, onSucc
     setError('');
 
     try {
-        const token = localStorage.getItem('access_token');
-
-        // Отправляем два отдельных PATCH запроса с разными языками
         await Promise.all([
-        // Обновляем русское название
         fetch(buildApiUrl(`machinery/type/${type.id}`), {
             method: 'PATCH',
+            credentials: 'include',
             headers: {
             'Content-Type': 'application/json',
             'Accept-Language': 'ru',
-            'Authorization': `Bearer ${token}`
             },
             body: JSON.stringify({ name_ru: formData.name_ru })
         }),
-        // Обновляем казахское название
         fetch(buildApiUrl(`machinery/type/${type.id}`), {
             method: 'PATCH',
+            credentials: 'include',
             headers: {
             'Content-Type': 'application/json',
             'Accept-Language': 'kk',
-            'Authorization': `Bearer ${token}`
             },
             body: JSON.stringify({ name_kk: formData.name_kk })
         })

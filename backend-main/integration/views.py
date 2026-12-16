@@ -1,3 +1,7 @@
+from datetime import timedelta
+
+from django.db.models import Count, Q
+from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from rest_framework import viewsets, status
@@ -55,6 +59,43 @@ class IntegrationLogViewSet(viewsets.ReadOnlyModelViewSet):
     filterset_class = IntegrationLogFilter
     module_key = "integration"
     permission_classes = [IsAuthenticated, ModulePermission]
+
+    @action(detail=False, methods=["get"], url_path="summary")
+    def summary(self, request):
+        since = timezone.now() - timedelta(hours=24)
+        counts = {
+            row["integration_id"]: row
+            for row in (
+                IntegrationLog.objects.filter(created_at__gte=since)
+                .values("integration_id")
+                .annotate(
+                    success=Count("id", filter=Q(status=IntegrationLog.Status.OK)),
+                    failed=Count("id", filter=Q(status=IntegrationLog.Status.FAILED)),
+                )
+            )
+        }
+        integrations = []
+        success = 0
+        failed = 0
+        for integration in Integration.objects.all().order_by("id"):
+            row = counts.get(integration.id, {})
+            ok = row.get("success", 0)
+            bad = row.get("failed", 0)
+            success += ok
+            failed += bad
+            integrations.append({
+                "id": integration.id,
+                "name": integration.name,
+                "success": ok,
+                "failed": bad,
+            })
+        return Response({
+            "hours": 24,
+            "success": success,
+            "failed": failed,
+            "total": success + failed,
+            "integrations": integrations,
+        })
 
 
 class IntegrationTemperatureFieldViewSet(viewsets.ReadOnlyModelViewSet):

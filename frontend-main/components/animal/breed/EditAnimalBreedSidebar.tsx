@@ -32,19 +32,17 @@ export default function EditAnimalBreedSidebar({ isOpen, breed, onClose, onSucce
   const loadBreedDetail = async (id: number) => {
     setLoadingDetail(true);
     try {
-      const token = localStorage.getItem('access_token');
-      
       const [ruResponse, kkResponse] = await Promise.all([
         fetch(buildApiUrl(`animal/breed/${id}`), {
-          headers: { 
+          credentials: 'include',
+          headers: {
             'Accept-Language': 'ru',
-            'Authorization': `Bearer ${token}`
           }
         }),
         fetch(buildApiUrl(`animal/breed/${id}`), {
-          headers: { 
+          credentials: 'include',
+          headers: {
             'Accept-Language': 'kk',
-            'Authorization': `Bearer ${token}`
           }
         })
       ]);
@@ -78,27 +76,22 @@ export default function EditAnimalBreedSidebar({ isOpen, breed, onClose, onSucce
     setError('');
 
     try {
-      const token = localStorage.getItem('access_token');
-
-      // Отправляем два отдельных PATCH запроса с разными языками
       await Promise.all([
-        // Обновляем русское название
         fetch(buildApiUrl(`animal/breed/${breed.id}`), {
           method: 'PATCH',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             'Accept-Language': 'ru',
-            'Authorization': `Bearer ${token}`
           },
           body: JSON.stringify({ name_ru: formData.name_ru })
         }),
-        // Обновляем казахское название
         fetch(buildApiUrl(`animal/breed/${breed.id}`), {
           method: 'PATCH',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             'Accept-Language': 'kk',
-            'Authorization': `Bearer ${token}`
           },
           body: JSON.stringify({ name_kk: formData.name_kk })
         })

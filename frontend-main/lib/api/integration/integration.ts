@@ -1,8 +1,9 @@
 import { api } from '../client';
 import type { Integration, IntegrationDetail, IntegrationCreate, IntegrationUpdate, IntegrationListResponse } from '@/lib/types/integration/integration';
 
-export async function getIntegrations(): Promise<IntegrationListResponse> {
-  return api.get<IntegrationListResponse>('/integration/');
+export async function getIntegrations(params?: { page_size?: number }): Promise<IntegrationListResponse> {
+  const qs = params?.page_size ? `?page_size=${params.page_size}` : '';
+  return api.get<IntegrationListResponse>(`/integration/${qs}`);
 }
 
 export async function getIntegration(id: number): Promise<IntegrationDetail> {

@@ -1,6 +1,5 @@
 # integration/tasks.py
 import os
-import traceback
 from decimal import Decimal
 from typing import List
 
@@ -9,8 +8,9 @@ from celery import shared_task
 from django.db import DatabaseError
 
 from field.models import Field
-from .models import Integration, IntegrationLog, IntegrationDataField
+from .models import Integration, IntegrationLog, IntegrationDataField, IntegrationSource
 from .integration_services import get_integration_service
+from .redact import redact_text
 
 RETRY_CNT = 3
 
@@ -47,8 +47,7 @@ def field_center(field) -> tuple[float, float]:
 def _exc_payload(e: Exception, *, extra: dict | None = None) -> dict:
     payload = {
         "exception_class": e.__class__.__name__,
-        "message": str(e),
-        "traceback_tail": traceback.format_exc().splitlines()[-25:],
+        "message": redact_text(str(e))[:500],
     }
     if extra:
         payload.update(extra)
@@ -118,7 +117,7 @@ def run_integration_for_all_fields(self, integration_id: int):
                         error={
                             "field_id": field.id,
                             "stage": f"http-{i + 1}",
-                            "response_text_snippet": resp.text[:2000],
+                            "response_text_snippet": redact_text(resp.text[:2000]),
                         },
                     )
                     failed_calls += 1
@@ -142,7 +141,7 @@ def run_integration_for_all_fields(self, integration_id: int):
                     error=_exc_payload(e, extra={
                         "field_id": field.id,
                         "stage": "json_decode",
-                        "response_text_snippet": resp.text[:2000],
+                        "response_text_snippet": redact_text(resp.text[:2000]),
                     }),
                 )
                 failed_calls += 1
@@ -211,8 +210,33 @@ def run_integration_for_all_fields(self, integration_id: int):
             )
             failed_calls += 1
 
+    sensors = None
+    if integration.api == IntegrationSource.TOMORROW_IO:
+        try:
+            from .sensor_weather import refresh_weather_sensors
+            sensors = refresh_weather_sensors(integration=integration)
+        except Exception:
+            failed_calls += 1
+
     return {
         "api_calls_ok": ok_calls,
         "api_calls_failed": failed_calls,
         "created_rows": total_rows,
+        "sensors": sensors,
     }
+
+
+@shared_task
+def poll_weather_sensors(integration_id: int):
+    if os.getenv("INTEGRATION_PASS", None) == 'ok':
+        return
+    from .sensor_weather import refresh_weather_sensors
+    return refresh_weather_sensors(integration=Integration.objects.get(id=integration_id))
+
+
+@shared_task
+def fetch_weather_for_sensor(sensor_id: int):
+    if os.getenv("INTEGRATION_PASS", None) == 'ok':
+        return
+    from .sensor_weather import refresh_weather_sensors
+    return refresh_weather_sensors(sensor_ids=[sensor_id], force=True)

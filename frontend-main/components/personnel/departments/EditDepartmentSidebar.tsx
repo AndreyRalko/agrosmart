@@ -43,27 +43,22 @@ export default function EditDepartmentSidebar({ isOpen, department, onClose, onS
     setError('');
 
     try {
-      const token = localStorage.getItem('access_token');
-
-      // Отправляем два отдельных PATCH запроса с разными языками
       await Promise.all([
-        // Обновляем русское название
         fetch(buildApiUrl(`department/${department.id}`), {
           method: 'PATCH',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             'Accept-Language': 'ru',
-            'Authorization': `Bearer ${token}`
           },
           body: JSON.stringify({ name_ru: formData.name_ru })
         }),
-        // Обновляем казахское название
         fetch(buildApiUrl(`department/${department.id}`), {
           method: 'PATCH',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             'Accept-Language': 'kk',
-            'Authorization': `Bearer ${token}`
           },
           body: JSON.stringify({ name_kk: formData.name_kk })
         })

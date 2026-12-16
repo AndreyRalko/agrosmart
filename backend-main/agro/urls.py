@@ -4,16 +4,16 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, Sp
 from rest_framework import routers
 
 
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-)
+from rest_framework_simplejwt.views import TokenBlacklistView
+
+from core.jwt_views import ThrottledTokenObtainPairView, ThrottledTokenRefreshView
 
 import core.views
 import integration.views
 import personal.views
 import machinery.views
 import animal.views
+import animal.milk_views
 import field.views
 import dashboard.views
 import agro_operation.views
@@ -35,6 +35,7 @@ router.register(r"animal/breed", animal.views.BreedViewSet)
 router.register(r"animal/milk-quality", animal.views.MilkQualityViewSet)
 router.register(r"animal", animal.views.AnimalViewSet)
 
+router.register(r"field/sensors", field.views.FieldSensorViewSet, basename="field-sensor")
 router.register(r"field", field.views.FieldViewSet)
 router.register(r"integration", integration.views.IntegrationViewSet)
 router.register(r"integration-logs", integration.views.IntegrationLogViewSet, basename="integration-log")
@@ -70,14 +71,21 @@ urlpatterns = [
     path('api/schema/swagger-ui/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('api/schema/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
 
-    path('token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('token', TokenObtainPairView.as_view(), name='token_obtain_pair_no_slash'),
-    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
-    path('token/refresh', TokenRefreshView.as_view(), name='token_refresh_no_slash'),
+    path('token/', ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('token', ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair_no_slash'),
+    path('token/refresh/', ThrottledTokenRefreshView.as_view(), name='token_refresh'),
+    path('token/refresh', ThrottledTokenRefreshView.as_view(), name='token_refresh_no_slash'),
+    path('token/blacklist/', TokenBlacklistView.as_view(), name='token_blacklist'),
     path('personal/', personal.views.PersonalCreateListView.as_view(), name='personal-list'),
     path('personal/<int:pk>', personal.views.PersonalRetrieveUpdateDeleteView.as_view(), name='personal-item'),
     path('me/permissions/', personal.views.MePermissionsView.as_view(), name='me-permissions'),
     path("dashboard/", dashboard.views.DashboardView.as_view(), name="dashboard"),
+    path("api/animal/groups/", animal.milk_views.AnimalGroupListView.as_view(), name="animal-group-list"),
+    path("api/animal/groups/<int:pk>/", animal.milk_views.AnimalGroupDetailView.as_view(), name="animal-group-detail"),
+    path("api/animal/groups/<int:group_id>/milk-summary/", animal.milk_views.GroupMilkSummaryView.as_view(), name="animal-group-milk"),
+    path("api/animal/milk-summary/", animal.milk_views.HerdMilkSummaryView.as_view(), name="herd-milk-summary"),
+    path("api/animal/<int:animal_id>/milk-yield/", animal.milk_views.AnimalMilkYieldView.as_view(), name="animal-milk-yield"),
+    path("api/animal/<int:animal_id>/milk-summary/", animal.milk_views.AnimalMilkSummaryView.as_view(), name="animal-milk-summary"),
     path("api/ndvi/", include("ndvi.urls")),
     path("api/storage/", include("storage.urls")),
     path("api/ration/", include("ration.urls")),

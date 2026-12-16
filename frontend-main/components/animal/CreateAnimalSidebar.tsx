@@ -7,6 +7,7 @@ import { useTranslation } from '@/lib/hooks/useTranslation';
 import type { AnimalCreate } from '@/lib/types/animal/animal';
 import type { AnimalBreed } from '@/lib/types/animal/breed';
 import SearchableSelect from '@/components/SearchableSelect';
+import GroupSelect, { useAnimalGroups } from '@/components/animal/GroupSelect';
 
 interface CreateAnimalSidebarProps {
   isOpen: boolean;
@@ -18,10 +19,12 @@ export default function CreateAnimalSidebar({ isOpen, onClose, onSuccess }: Crea
   const { t } = useTranslation();
   const [formData, setFormData] = useState<AnimalCreate>({
     breed_id: 0,
+    group_id: null,
     birthday: '',
     tag: '',
     daily_yield_litre: 0,
   });
+  const { groups, loading: groupsLoading, failed: groupsFailed } = useAnimalGroups();
   const [breeds, setBreeds] = useState<AnimalBreed[]>([]);
   const [breedSearchTerm, setBreedSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
@@ -69,6 +72,7 @@ export default function CreateAnimalSidebar({ isOpen, onClose, onSuccess }: Crea
       onClose();
       setFormData({
         breed_id: 0,
+        group_id: null,
         birthday: '',
         tag: '',
         daily_yield_litre: 0,
@@ -131,6 +135,17 @@ export default function CreateAnimalSidebar({ isOpen, onClose, onSuccess }: Crea
               placeholder={t('search')}
               required
             />
+
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 mb-1.5">Группа</label>
+              <GroupSelect
+                groups={groups}
+                value={formData.group_id ?? null}
+                loading={groupsLoading}
+                failed={groupsFailed}
+                onChange={id => setFormData(prev => ({ ...prev, group_id: id }))}
+              />
+            </div>
 
             <div>
               <label className="block text-sm font-medium text-neutral-700 mb-1.5">
